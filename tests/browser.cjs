@@ -25,8 +25,15 @@ const endpoint = '/_/AiSandboxAngularFrontend/data/batchexecute?rpcids=cPZSdc';
     await popup.goto(`chrome-extension://${id}/popup.html`);
     await popup.waitForFunction(() => !document.querySelector('#enabled').disabled);
     assert.equal(await popup.locator('#enabled').isChecked(), true);
+    let flowNetworkError = false;
     await context.route('https://flow.google.com/**', async route => {
       const u = new URL(route.request().url());
+      if (u.pathname === '/' && route.request().method() === 'HEAD') {
+        assert.equal(await route.request().headerValue('cookie'), null);
+        if (flowNetworkError) await route.abort('connectionreset');
+        else await route.fulfill({status: 200});
+        return;
+      }
       if (u.pathname.endsWith('/batchexecute')) {
         await route.fulfill({status: u.searchParams.has('error') ? 403 : 200, contentType: 'application/json', body: batch});
       } else if (u.pathname === '/checkAppAvailability') {
@@ -34,6 +41,11 @@ const endpoint = '/_/AiSandboxAngularFrontend/data/batchexecute?rpcids=cPZSdc';
       } else {
         await route.fulfill({contentType: 'text/html', body: '<!doctype html><html lang="ru"><title>PrivetFlow test fixture</title><body>Local test fixture</body></html>'});
       }
+    });
+    await context.route('https://www.gstatic.com/glue/cookienotificationbar/cookienotificationbar.min.js', async route => {
+      assert.equal(route.request().method(), 'HEAD');
+      assert.equal(await route.request().headerValue('cookie'), null);
+      await route.fulfill({status: 200, contentType: 'text/javascript', headers: {'access-control-allow-origin': '*'}});
     });
     const page = await context.newPage();
     await page.goto('https://flow.google.com/');
@@ -68,8 +80,21 @@ const endpoint = '/_/AiSandboxAngularFrontend/data/batchexecute?rpcids=cPZSdc';
     console.log('Popup dimensions:', size);
     assert.ok(size.height <= 600, 'Collapsed popup must fit Chrome popup height');
     assert.equal(size.width, 380);
+    await popup.locator('#network').click();
+    await popup.waitForFunction(() => !document.querySelector('#network').disabled);
+    assert.equal(await popup.locator('#notice').textContent(), 'Flow — HTTP 200. Файлы Google — HTTP 200.');
+    flowNetworkError = true;
+    await popup.locator('#network').click();
+    await popup.waitForFunction(() => !document.querySelector('#network').disabled);
+    assert.equal(await popup.locator('#notice').textContent(), 'Flow — сбой соединения. Файлы Google — HTTP 200.');
+    await popup.evaluate(() => {
+      navigator.clipboard.writeText = async text => { window.testReport = JSON.parse(text); };
+    });
     await popup.locator('#copy').click();
     await popup.waitForFunction(() => document.querySelector('#notice').textContent.includes('Отчёт скопирован'));
+    const report = await popup.evaluate(() => window.testReport);
+    assert.equal(report.network.flow.result, 'network_error');
+    assert.equal(report.network.assets.result, 'response');
     await popup.locator('#enabled').uncheck();
     await popup.waitForFunction(() => document.querySelector('#state-title').textContent === 'Помощник выключен');
     await page.waitForFunction(() => !window.__privetFlow);

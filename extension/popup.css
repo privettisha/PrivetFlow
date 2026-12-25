@@ -18,11 +18,9 @@ main{padding:0 22px}
 .ribbon{fill:none;stroke-linecap:round;stroke-width:25}
 .back{stroke:var(--blue)}
 .front{stroke:var(--accent)}
-.frame-label{position:absolute;top:13px;left:15px;font-size:11px;background:var(--bg);padding:3px 8px;border-radius:5px;color:var(--muted)}
 .monitor-copy{padding:6px 18px 14px}
 h1{font-size:29px;line-height:1.13;letter-spacing:-1px;font-weight:650;margin:0 0 9px;overflow-wrap:break-word}
 p{margin:0;color:var(--muted)}
-.monitor-copy p{font-size:12px}
 .control{display:flex;justify-content:space-between;align-items:center;padding:15px 0 14px;border-bottom:1px solid var(--line)}
 label{font-size:15px;font-weight:600;cursor:pointer}
 .control p{font-size:10px;margin-top:3px}

@@ -1,6 +1,28 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let snapshot = null, busy = false;
+let snapshot = null, busy = false, network = null;
+const version = chrome.runtime.getManifest().version;
+$('version').textContent = 'v' + version;
+
+async function probe(url) {
+  const start = performance.now();
+  const signal = AbortSignal.timeout(7000);
+  try {
+    const response = await fetch(url, {
+      method: 'HEAD', cache: 'no-store', credentials: 'omit',
+      referrerPolicy: 'no-referrer', redirect: 'manual', signal,
+    });
+    return {result: 'response', http: response.status || null, ms: Math.round(performance.now() - start)};
+  } catch {
+    return {result: signal.aborted ? 'timeout' : 'network_error', http: null, ms: Math.round(performance.now() - start)};
+  }
+}
+
+function probeLabel(check) {
+  if (check.result === 'timeout') return 'тайм-аут';
+  if (check.result === 'network_error') return 'сбой соединения';
+  return check.http ? 'HTTP ' + check.http : 'сервер ответил';
+}
 async function send(action, extra = {}) {
   const result = await chrome.runtime.sendMessage({action, ...extra});
   if (!result?.ok) throw new Error(result?.error || 'Расширение не отвечает. Перезагрузите его.');
@@ -40,9 +62,21 @@ $('enabled').addEventListener('change', () => act(async () => {
 }));
 $('open').addEventListener('click', () => act(() => send('open')));
 $('reload').addEventListener('click', () => act(() => send('reload')));
+$('network').addEventListener('click', () => act(async () => {
+  $('network').disabled = true;
+  $('notice').textContent = 'Проверяем из вашего браузера…';
+  try {
+    const [flow, assets] = await Promise.all([
+      probe('https://flow.google.com/'),
+      probe('https://www.gstatic.com/glue/cookienotificationbar/cookienotificationbar.min.js'),
+    ]);
+    network = {checkedAt: new Date().toISOString(), flow, assets};
+    $('notice').textContent = `Flow — ${probeLabel(flow)}. Файлы Google — ${probeLabel(assets)}.`;
+  } finally { $('network').disabled = false; }
+}));
 $('copy').addEventListener('click', () => act(async () => {
   await refresh();
-  const report = {product: 'PrivetFlow', version: chrome.runtime.getManifest().version, enabled: snapshot.enabled, flowTabOpen: Boolean(snapshot.tabId), diagnostic: snapshot.diagnostic};
+  const report = {product: 'PrivetFlow', version, enabled: snapshot.enabled, flowTabOpen: Boolean(snapshot.tabId), diagnostic: snapshot.diagnostic, network};
   await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
   $('notice').textContent = 'Отчёт скопирован. Личных данных в нём нет.';
 }));
